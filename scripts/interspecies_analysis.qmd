@@ -212,6 +212,18 @@ womp but they kinda ruined the tour by having no measurements and a bunch of NA'
 sed '/S_californiensis/d' ./results/tables/wide_lm.csv > ./results/tables/wide_lm2.csv
 ```
 
+## Scaling data
+
+```{r}
+out_dir <- "./results/tables"
+in_dir <- "./results/tables/wide_lm2.csv"
+
+PCA_data <- read.csv(in_dir)
+normalized_PCA_data <- PCA_data |>
+  mutate(slope_scaled = as.numeric(scale(slope)))
+write.csv(normalized_PCA_data, file.path(out_dir, "normalized_wide_lm.csv"), row.names = FALSE)
+```
+
 ## Create the actual components
 
 ```{r}
@@ -407,8 +419,6 @@ write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = 
 
 loadings <- as.data.frame(pca_res$rotation)
 write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
-
-saveRDS(pc, "pca_model3.rds") #saves r object
 
 ```
 
