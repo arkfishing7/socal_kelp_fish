@@ -1,0 +1,12 @@
+Fishie_From	CNS_status	C+Measured?_	Photo?	Standard_Length_mm	Body_Length_mm	Head_Length_mm	Eye_Length_mm	PF_length_mm	PF_width_mm	notes	Head_Width_mm	Body_Width_mm	Head_Height_mm	Body_Height_mm	Height_at_Anus_mm	Height_1/2_Tail_mm	Height_1/4_Tail_mm	Height_Base_Tail_mm	PCSA_length	PCSA_width	PCSA_are	SL_mm	HL_mm	Lower_Jaw_Length	Upper_jaw_protrusion_distance	Vertical_gape	Horizontal_Gape	Teeth_upper_jaw	Teeth_on_lower_jaw	Shape_of_teeth	Vertebrae_precaudal_#	Caudal_#	PC_1_L	PC_2_L	PC_3_L	PC_1_H	PC_2_H	PC_3_H	PC_1_W	PC_2_W	PC_3_W	C_1_L	C_2_L	C_3_L	C_1_H	C_2_H	C_3_H	C_1_W	C_2_W	C_3_W	Notes
+Rita #1	in progress	TRUE	TRUE	57	39	19	6	16	12.5	already skinned, belly cut - anus estimated	11	10	18.5	27	25.5	10.5	8	8	4.1	7.5	96.6039741	57.4	19.2	4.4	0.4	6	5.1	yes, tiny	yes, tiny	long and skinny	12	13							0.4	0.3	0.4							0.2	0.1	0.1	
+Rita #5	CNS done	TRUE	TRUE	67.5	44	22.5	7	18.5	14	already skinned, belly cut - anus estimated	13.5	12	23	30.5	29.5	13.5	10	10	5.3	7.5	124.878308	66.3	21.9	6.9	2.3	6.3	5.8	yes, tiny	yes, tiny 	pointy triangle 	11	15	2.373	2.517	2.652	0.995	1.27	1.101	1	0.7	0.8	2.13	2.333	2.162	1.466	1.859	1.698	0.7	0.4	0.5	
+Rita #6	CNS done	TRUE	TRUE	73.5	48	25	7	20.5	17	already skinned, belly cut - anus estimated	15	15	25	36.5	31.5	14	11	11	5.4	9.2	156.074323	75.7	24.2	7.9	2.5	8	7.7	yes, tiny 	yes, tiny 	pointy triangle 	10	14	2.607	2.682	2.404	1.515	1.33	1.304	1.5	1.4	1.2	2.159	2.124	2.015	1.497	1.569	1.468	0.7	0.7	0.6	
+Rita #2	CNS done	TRUE	TRUE	82.5	50.5	26.5	7.5	21.5	18	already skinned, belly cut - anus estimated	17	15.5	28	40	37	25.5	12	12	8.2	9.2	237.0017498	82	25.5	6.8	2.6	8.4	6.8	yes, tiny	yes, tiny 	pointy triangle 	11	14	2.553	2.649	2.562	1.231	1.273	1.404	1.6	1.4	1.4	2.252	2.414	2.368	1.932	1.716	1.799	1.1	1	0.9	
+Rita #7	in progress	FALSE	FALSE	119.5	75.5	38.5	9	33.5	25.5	already skinned, belly cut - anus estimated	24.5	23.5	42	57.5	59	45	19.5	19	13.5	15.7	665.8605629																														
+		FALSE	FALSE																																																
+		FALSE	FALSE	note to Jasper - PF width measured as long tip edge																																															
+		FALSE	FALSE																																																
+		FALSE	FALSE																																																
+		FALSE	FALSE																																																
+		FALSE	FALSE																																																

@@ -1,0 +1,5 @@
+Standard_Length_mm,Body_Length_mm,Head_Length_mm,Eye_Length_mm,PF_length_mm,PF_width_mm,Head_Width_mm,Body_Width_mm,Head_Height_mm,Body_Height_mm,Height_at_Anus_mm,Height_1/2_Tail_mm,Height_1/4_Tail_mm,Height_Base_Tail_mm,PCSA_width,PCSA_height,pi(a)(b),SL_mm,HL_mm,Upper_jaw_protrusion_distance,Vertical_gape,PC_1_L,PC_2_L,PC_3_L,PC_1_H,PC_2_H,PC_3_H,PC_1_W,PC_2_W,PC_3_W,C_1_L,C_2_L,C_3_L,C_1_H,C_2_H,C_3_H,C_1_W,C_2_W,C_3_W
+56,29,16,3.5,10.5,4.5,6,5,8,9.5,9.5,8.5,7,5.5,3.7,1.3,15.11106066,52.41,13.95,1.87,3,1.812,2.049,1.748,1.141,1.143,1.143,0.22,,,1.946,1.839,1.993,1.23,1.096,1.208,0.18,,
+105,59.5,28.5,5.5,21,13,10,11,13.5,19,19,14.5,11,11,6.9,1.9,41.18627969,,,,,,,,,,,,,,,,,,,,,,
+125,67,34,6.5,24,13,13,13,15,22.5,22.5,17.5,12.5,12,7.8,3,73.51326809,,,,,,,,,,,,,,,,,,,,,,
+178,88.5,42.5,7,33.5,16.5,22,21,23,35,33,27,18.5,16,9.8,3.9,120.0716712,,,,,,,,,,,,,,,,,,,,,,
