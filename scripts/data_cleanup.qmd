@@ -1,0 +1,430 @@
+---
+Title: "Step One: Organizing and cleaning up data"
+Author: "Alexandria Kaplan"
+Date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-tools: true
+    theme: cosmo
+    embed-resources: true
+execute:
+  echo: true
+  eval: true
+  warning: false
+  message: false
+---
+
+# Getting data from google drive into plain text file
+
+Download each species sheet as a (tsv/csv not actually sure which one ) and put these files into the `data/raw/fish_measurements` directory to work with
+
+Making directories for project
+
+```{bash}
+mkdir -p ~/Alex_project/{data/{raw/{fish_measurements,clean_fish_measurements},processed},results/{figures,tables},scripts}
+```
+
+All the data is currently in my git but is not included in the downloading into the code although maybe I can be an adult and figure it out, we shall see first if everything else works
+
+## Changing labels for consistancy
+
+This first cell sets the directory and then changes the labels for all of the columns so that they are consistant and writable
+
+```{bash}
+cd ~/Alex_project/data/raw/fish_measurements
+sed -i '' '1s/ /_/g' *.tsv 
+sed -i '' '1s/PC3_/PC_3_/g' *.tsv 
+sed -i '' '1s/C3/C_3/g' *.tsv 
+sed -i '' '1s/C_3L/C_3_L/g' *.tsv 
+```
+
+## Removing columns that contained non-numerical values
+
+The next cell isolates the lines that have fish rather than notes, and then takes only the columns with numerical values.
+
+```{bash}
+for f in *.tsv; do
+  { head -n 1 "$f"; tail -n +2 "$f" | grep -E "CAS|SIO|^Rita|Fishie_From"; } |
+  awk -F'\t' -v OFS='\t' '
+  NR==1 {
+    for (i=1; i<=NF; i++) if ($i ~ /mm$|PCSA|pi|jaw|gape|C_/ && $i !~ /Teeth/) keep[++n] = i
+  }
+  {
+    out = ""
+    for (j=1; j<=n; j++) out = out (j>1 ? "," : "") $keep[j]
+    print out
+  }' > "../clean_fish_measurements/$f"
+done
+```
+
+asked claude; - how I would be able to clean up my headers and it was able to show me how to delete spaces as well as turning all the column headers into lower case - how to write out all of my files as new files as I was able to get to `grep -E "CAS\|SIO\|Rita" G_nigricans.csv > G_nigricans_clean.csv` but was strugging with applying it to all the files. Learned syntax in `for f in` as well as making sure both commands go through as before I was getting blanks - syntax for filtering columns using `awk`
+
+## Removing any residual non-numeric enteries
+
+there is probably a better way to do this but now all non-numerics are set to a "0" while skipping the headings. The code covers any letters, spaces, and " that were transferred over in the csv
+
+```{bash}
+cd ../clean_fish_measurements 
+sed -i '' '2,$s/[a-zA-Z]/0/g' *.tsv
+sed -i '' '2,$s/"/0/g' *.tsv
+sed -i '' '2,$s/-/0/g' *.tsv
+sed -i '' '2,$s/ /0/g' *.tsv
+sed -i '' '2,$s/:(/0/g' *.tsv
+```
+
+Used Clause to help with the `2,$` syntax as I was thinkin about `2:` which I think is for python, and also the \[a-zA-Z\] syntax
+
+## converting file type back into csv
+
+```{bash}
+for f in *.tsv; 
+do mv "$f" "${f%.tsv}.csv"; 
+done
+```
+
+asked Claude about how to do this because I initially thought maybe I could just change the name but then I was not sure if I needed to fix the comma seperation but I did that above and so it was already a csv in practice but r was not reading it as a comma seperated tsv below so now we are here
+
+# Transforming data
+
+```{r}
+library(tidyr)
+library(ggplot2)
+library(dplyr)
+library(readr)
+```
+
+## Adding measurements that require calculations
+
+### Taking average of vertabrae measurements
+
+```{r}
+setwd("~/Alex_project/data")
+out_dir <- "./processed/added_calculations"
+in_dir <- "./raw/clean_fish_measurements"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+species <- list.files(in_dir, pattern = "\\.csv", full.names = TRUE)
+
+PC_L <- c("PC_1_L", "PC_2_L", "PC_3_L")
+PC_W <- c("PC_1_W", "PC_2_W", "PC_3_W")
+PC_H <- c("PC_1_H", "PC_2_H", "PC_3_H")
+
+C_L <- c("C_1_L", "C_2_L", "C_3_L")
+C_W <- c("C_1_W", "C_2_W", "C_3_W")
+C_H <- c("C_1_H", "C_2_H", "C_3_H")
+
+for (f in species) {
+  raw_data <- read.csv(f, check.names = FALSE)
+  raw_data <- raw_data |>
+  mutate(
+    PC_L = rowMeans(across(any_of(PC_L)), na.rm = TRUE),
+    PC_W = rowMeans(across(any_of(PC_W)), na.rm = TRUE),
+    PC_H = rowMeans(across(any_of(PC_H)), na.rm = TRUE),
+    C_L = rowMeans(across(any_of(C_L)), na.rm = TRUE),
+    C_W = rowMeans(across(any_of(C_W)), na.rm = TRUE),
+    C_H = rowMeans(across(any_of(C_H)), na.rm = TRUE))
+  write.csv(raw_data, file.path(out_dir, basename(f)), row.names = FALSE)
+
+}
+```
+
+Asked claude about syntax for using mutate
+
+### Calculating moment of area
+
+The first step in these calculations is to got the moment of intertia *Ic* where - p = density (for the scope of this project I will be assuming it is 1 for all individuals) - a = horizontal radii - b = vertical radii - l = length of rod
+
+$$ I_c = \frac{1}{12} {p\pi abl}^3 $$
+
+```{r}
+in_dir <- "./processed/added_calculations"
+species <- list.files(in_dir, pattern = "\\.csv", full.names = TRUE)
+
+for (f in species) {
+  raw_data <- read.csv(f, check.names = FALSE)
+  raw_data <- raw_data |>
+  mutate(
+    I_CPC = (1/12)*(pi)*(PC_H/2)*(PC_W/2)*(PC_L^3),
+    I_CC = (1/12)*(pi)*(C_H/2)*(C_W/2)*(C_L^3)
+  )
+  write_csv(raw_data, f) 
+}
+
+```
+
+### Calculating weigted mean
+
+This value will then be used to get the weigted mean for all vertabrae - $N_pc$ = number of precaudal verabrae - $I_cpc$ = mean moment of intertia for precaudal vertabrae - $N_c$ = number of caudal verabrae - $I_cc$ = mean moment of intertia for caudal vertabrae - $N_t$ = total vertabrae count
+
+This function relies on individual fish measurements and cannot be executed in a loop, sad sad days. This information comes from the raw data, not the cleaned version!! Also acording to our counts as well as fishbase some of them fish have different vert counts so I just went based on vibes for now. PI input appreciated here. I also did not include species that we do not have more than two vertabrae measurements for as that will not be informative to me.
+
+$$ w\mu I_c = \frac{(N_pc)(I_cpc)+(N_c)(I_cc)}{N_t} $$
+
+#### Alloclinus holderi
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 13
+  N_c <- 26
+  N_t <- 39
+
+  raw_data <- read.csv("A_holderi.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "A_holderi.csv") 
+
+```
+
+#### Brachyistius frenatus
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 12
+  N_c <- 21
+  N_t <- 33
+
+  raw_data <- read.csv("B_frenatus.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "B_frenatus.csv") 
+
+```
+
+#### Chromis punctipinnis
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 11
+  N_c <- 14
+  N_t <- 25
+
+  raw_data <- read.csv("C_punctipinnis.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "C_punctipinnis.csv") 
+
+```
+
+#### Gibbonsia elegans
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 17
+  N_c <- 30
+  N_t <- 47
+
+  raw_data <- read.csv("G_elegans.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "G_elegans.csv") 
+
+```
+
+#### Girella nigricans
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 11
+  N_c <- 16
+  N_t <- 27
+
+  raw_data <- read.csv("G_nigricans.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "G_nigricans.csv") 
+
+```
+
+#### Hyperprosopon argenteum
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 14
+  N_c <- 20
+  N_t <- 34
+
+  raw_data <- read.csv("H_argenteum.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "H_argenteum.csv") 
+
+```
+
+#### Heterostrichus rostratus
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 21
+  N_c <- 34
+  N_t <- 55
+
+  raw_data <- read.csv("H_rostratus.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "H_rostratus.csv") 
+
+```
+
+#### Paralabrax clathratus
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 10
+  N_c <- 13
+  N_t <- 23
+
+  raw_data <- read.csv("P_clathratus.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "P_clathratus.csv") 
+
+```
+
+#### Paraclinus integripinnis
+
+```{r}
+setwd("~/Alex_project/data/processed/added_calculations")
+  N_pc <- 12
+  N_c <- 25
+  N_t <- 37
+
+  raw_data <- read.csv("P_integripinnis.csv")
+  raw_data <- raw_data |>
+  mutate(
+    WUIC = (((N_pc)*(I_CPC))+((N_c)*(I_CC)))/(N_t)
+  )
+  write_csv(raw_data, "P_integripinnis.csv") 
+
+```
+
+### Calculating PCSA area
+
+```{bash}
+cd ~/Alex_project/data/processed/added_calculations
+sed -i '' '1s/PCSA_depth/PCSA_height/g' *.csv 
+sed -i '' '1s/PCSA_length/PCSA_height/g' *.csv 
+
+```
+
+```{r}
+setwd("~/Alex_project/data")
+in_dir <- "./processed/added_calculations"
+species <- list.files(in_dir, pattern = "\\.csv", full.names = TRUE)
+
+for (f in species) {
+  raw_data <- read.csv(f, check.names = FALSE)
+  needed <- c("PCSA_width", "PCSA_height")
+  if (!all(needed %in% names(raw_data))) {
+    message("Skipping ", basename(f), ": missing ",
+            paste(setdiff(needed, names(raw_data)), collapse = ", "))
+    next
+  }
+  raw_data <- raw_data |>
+  mutate(
+    PCSA_area = (PCSA_width/2)*(PCSA_height)*pi)
+  
+  write_csv(raw_data, f) 
+}
+
+```
+
+Asked Claude's assistance for species that did not have PCSA measurements which we managed to bypass above when doing the calculations but that was not the case here
+
+## This code works to turn one csv into long data form, in this case `G_nigricans.csv`
+
+```{r}
+#| eval: FALSE
+
+setwd("~/Alex_project/data")
+out_dir <- "./processed/log_transformed"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+raw_data <- read.csv("./raw/clean_fish_measurements/G_nigricans.csv")
+log_data <- log(raw_data)
+
+range <- 2:39
+internal_range <- 20:39  #need to define based on how many columns there are now
+
+long_data <- pivot_longer(log_data, 
+    cols = external_range, #using command to elongate data by the defined columns 
+    names_to = "measurement", #all columns now under one measurements column 
+    values_to = "mm_or_count") #defines the value or measurement
+write.csv(long_data, file.path(out_dir, "long_data.csv"))
+```
+
+Asked claude - to help with syntax for the write.csv, initially had `(out_dir, internal_measurements)` and needed to alter it to have `file.path` - to help provide a templete for an r loop so I can use this code for all of my spreadsheets
+
+## Loop to transform all fish species
+
+```{r}
+out_dir <- "./processed/log_transformed"
+in_dir <- "./processed/added_calculations/"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+species <- list.files(in_dir, pattern = "\\.csv", full.names = TRUE)
+
+for (f in species) {
+  raw_data <- read.csv(f, check.names = FALSE)
+  range <- 2:ncol(raw_data) 
+  log_data <- log(raw_data)
+  long_data <- pivot_longer(log_data, 
+  cols = -1,    
+  names_to = "measurement", #all columns now under one measurements column 
+    values_to = "mm_or_count") #defines the value or measurement
+    write.csv(long_data, file.path(out_dir, basename(f)), row.names = FALSE)
+}
+
+```
+
+## Settings nulls back to zero
+
+might loose points this is such a bad work around but now all my characters \> 0000000 \> -Inf \> 0. IDK how we got negative infinity but it works now. Probably because it log transformed it and read them as even more 0 than "0"
+
+```{bash}
+cd ~/Alex_project/data/processed/log_transformed
+sed -i '' '2,$s/-Inf/0/g' *.csv
+```
+
+## removing rows with NA or 0
+
+```{bash}
+sed -E -i '' '/0$|NA$/d' *.csv
+```
+
+Asked claude why `/$0/d` wasn't working and it explained that I misinterpretted \$ as "ends with" when really it meant the end and I needed to write it as `/0$/d` to get rid of any zero values in my last line
+
+## Final clean up of data that we want to plot
+
+This removes the individual vertabrae measurements because they have now been averaged, as well as removing any residual attempts to get the PCSA area in the google sheet
+
+```{bash}
+sed -E -i '' '/PC_1_L|PC_2_L|PC_3_L|PC_1_H|PC_2_H|PC_3_H|PC_1_W|PC_2_W|PC_3_W/d' *.csv
+sed -E -i '' '/C_1_L|C_2_L|C_3_L|C_1_H|C_2_H|C_3_H|C_1_W|C_2_W|C_3_W/d' *.csv
+sed -E -i '' '/pi.a..b.|PCSA_are$|pi(ab)|pi.ab.|pi(a)(b)/d' *.csv
+
+
+```
+
+Now all of the data has been log-transformed and is in long format which will allow you to plot multiple dependent variables on the same graph using `ggplot`
+

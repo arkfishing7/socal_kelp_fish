@@ -1,0 +1,706 @@
+---
+Title: "Step Three: Comparing measurements across socal kelp fish species"
+Author: "Alexandria Kaplan"
+Date: today
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: left
+    number-sections: true
+    code-fold: true
+    code-tools: true
+    theme: cosmo
+    embed-resources: true
+execute:
+  echo: true
+  eval: true
+  warning: false
+  message: false
+---
+# Set up
+```{bash}
+cd ~/Alex_project
+mkdir -p results/figures/interspecies/{PCA,PCSA,WUIC,}
+```
+
+# Principal Component analysis of growth regressions
+
+I would just like to point out that I came up with this idea on my own and then consulted the literature (Baliga, V. B., & Mehta, R. S., 2016) and they did the same thing.
+
+## printing regressions into one table 
+
+These are the growth units that I want to cluster the fish by 
+
+```{r}
+setwd("~/Alex_project")
+out_dir <- "./results/tables"
+in_dir <- "./data/processed/log_transformed"
+
+species_long <- list.files(in_dir, pattern = "\\.csv", full.names = TRUE)
+linear_reg <- list()
+
+for (f in species_long) {
+  long_data <- read.csv(f, check.names = FALSE)
+  sp <- tools::file_path_sans_ext(basename(f))
+
+  linear_reg[[sp]] <- long_data |>
+  group_by(measurement) |>
+  group_modify(~ {
+      if (nrow(.x) < 3 || n_distinct(.x$Standard_Length_mm) < 2) return(tibble())
+      fit <- lm(mm_or_count ~ Standard_Length_mm, data = .x)
+      s <- summary(fit)
+      tibble(slope     = coef(fit)[[2]],)
+    }) |>
+    ungroup() |>
+    mutate(species = sp, .before = 1)
+}
+
+all_linear_reg <- bind_rows(linear_reg)
+write_csv(all_linear_reg, file.path(out_dir, "lm_table.csv"))
+
+```
+
+Asked Claude how to alter my loop to write it out into one csv which I then altered for my specific table, and then we worked on how to add the lm model values that I want while filtering out data that is too small to work with
+
+## setting up PCA analysis
+
+Downloading packages based on an online PCA in r tutorial that I found online. Yes I am aware that I should actually cite things but here is the url instead (https://www.datacamp.com/tutorial/pca-analysis-r).
+
+installing and loading packages
+```{r}
+install.packages("corrr")
+install.packages("ggcorrplot")
+install.packages("FactoMineR")
+install.packages("factoextra")
+```
+
+```{r}
+library(FactoMineR)
+library(factoextra)
+library(ggcorrplot)
+library(corrr)
+```
+
+# PCA templete for "all" the measurements 
+
+except it doesnt actually work on all them due to NA's which I will be fixing next
+
+Setting up data by scaling
+
+```{r}
+out_dir <- "./results/tables"
+in_dir <- "./results/tables/lm_table.csv"
+
+PCA_data <- read.csv(in_dir)
+normalized_PCA_data <- PCA_data |>
+  mutate(slope_scaled = as.numeric(scale(slope)))
+write.csv(normalized_PCA_data, file.path(out_dir, "normalized_wide_lm.csv"), row.names = FALSE)
+
+```
+
+Worked with claude where we started with just scaling the third row but then the print out wasnt working so I needed to use a mutate loop instead
+
+To run the PCA the data needs to get put back in wide format 
+```{r}
+out_dir <- "./results/tables"
+
+wide_lm <- normalized_PCA_data |>
+  filter(is.finite(slope_scaled)) |>
+  select(species, measurement, slope_scaled) |>
+  group_by(species, measurement) |>
+  pivot_wider(names_from = measurement, values_from = slope_scaled)
+write.csv(wide_lm, file.path(out_dir, "wide_lm.csv"), row.names = FALSE)
+
+```
+
+Worked with claude to add the `select` to ignore the non-scaled slope
+
+## Create the actual components
+
+```{r}
+out_dir <- "./results/tables/PCA_summary"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+pca_input <- wide_lm |>
+    ungroup() |>
+  select(-species) |>                                   # PCA needs numbers only
+  select(where(~ !any(is.na(.x))))                 # drop measurements with any NA
+
+pca_res <- prcomp(pca_input, scale. = TRUE)
+summary(pca_res)
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pca_res, "pca_model.rds") #saves r object
+
+```
+
+Used google to understand what some of the dimensions `prcomp` writes out, and isolated them to extract into a csv
+
+Worked with claude to do a little bit of a work around due to the fact that I have more rows than columns as well as getting rid of any NA values 
+
+## Plotting out PCA's
+
+yay this is where we see if the last hours of work was even worth it. I will be honest I am now completely in the dark with an idea and heavily relied on Claude not just for syntax and organization, but functions and all the other fun stuff.
+
+first we are adding the species back in with the top two PC scores
+```{r}
+scores <- as.data.frame(pca_res$x[, 1:2])
+scores$species <- wide_lm$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores.csv"), row.names = TRUE)
+```
+
+next I want to add a new variable that will also specify the diet of the fish
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "E_jacksoni",  "carnivorous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "M_californiensis",  "omniverous",
+  "O_californica",  "omniverous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+  "S_californiensis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+adding variance precentage and plotting
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pca_res$sdev^2 / sum(pca_res$sdev^2), 1)
+
+# 4. Plot
+all_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "all_PCA.png"), plot = all_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+plot PCA, vert fancy measurement, and I wonder if I can get the lm lines and do a PCA to see how different species cluster.
+
+# PCA for all but pipefish 
+
+womp but they kinda ruined the tour by having no measurements and a bunch of NA's
+
+```{bash}
+sed '/S_californiensis/d' ./results/tables/wide_lm.csv > ./results/tables/wide_lm2.csv
+```
+
+## Create the actual components
+
+```{r}
+out_dir <- "./results/tables/PCA_summary2"
+in_file <- "./results/tables/wide_lm2.csv"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+wide_lm2 <- read.csv(in_file, check.names = FALSE)
+
+pca_input <- wide_lm2 |>
+  select(-species) |>                                   # PCA needs numbers only
+  select(where(~ !any(is.na(.x))))                 # drop measurements with any NA
+
+pca_res <- prcomp(pca_input, scale. = TRUE)
+summary(pca_res)
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pca_res, "pca_model2.rds") #saves r object
+
+```
+
+## Plotting out PCA's
+
+```{r}
+scores <- as.data.frame(pca_res$x[, 1:2])
+scores$species <- wide_lm2$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores2.csv"), row.names = TRUE)
+```
+
+next I want to add a new variable that will also specify the diet of the fish
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "E_jacksoni",  "carnivorous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "M_californiensis",  "omniverous",
+  "O_californica",  "omniverous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+adding variance precentage and plotting
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pca_res$sdev^2 / sum(pca_res$sdev^2), 1)
+
+# 4. Plot
+altered_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCA_no_pipefish.png"), plot = altered_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+plot PCA, vert fancy measurement, and I wonder if I can get the lm lines and do a PCA to see how different species cluster.
+
+# Trying out the pcaMethods for fun
+
+downloading the package
+```{r}
+if (!requireNamespace("BiocManager", quietly = TRUE)) install.packages("BiocManager")
+BiocManager::install("pcaMethods")
+library(pcaMethods)
+```
+
+## Creating PC's
+```{r}
+out_dir <- "./results/tables/PCA_summary_PCAM"
+in_file <- "./results/tables/wide_lm2.csv"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+wide_lm2 <- read.csv(in_file, check.names = FALSE)
+
+pc <- pca(wide_lm2, method = "ppca", nPcs = 3, center = TRUE, scale = "uv")
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pc, "pca_model_PCAM.rds") #saves r object
+
+```
+
+## Plotting out PCA's
+
+```{r}
+scores_df <- as.data.frame(scores(pc)[, 1:2])
+scores$species <- wide_lm2$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores_PCAM.csv"), row.names = TRUE)
+```
+
+next I want to add a new variable that will also specify the diet of the fish
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "E_jacksoni",  "carnivorous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "M_californiensis",  "omniverous",
+  "O_californica",  "omniverous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+adding variance precentage and plotting
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pc@R2[1:2], 1)
+
+# 4. Plot
+altered_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCA_PCAM.png"), plot = altered_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+Interestingly enough I get the exact same plot with the only exception being the amount of variance that each PC explains. I took a look at the loadings and given that a lot of the data is missing, it seems like of what we have a lot of the variation is explained by body height and length which makes sense because all the fish are differently shaped. Would love to keep working on all of this with some supervision because unsupervised I have absolutely no clue what I am doing. 
+
+# Trying one more time but this time taking out fish that we did not get a lot of measurements for
+
+```{bash}
+sed -E '/S_californiensis|E_jacksoni|M_californiensis|O_californica/d' ./results/tables/wide_lm.csv > ./results/tables/wide_lm3.csv
+```
+
+## Creating PC's
+```{r}
+out_dir <- "./results/tables/PCA_summary3"
+in_file <- "./results/tables/wide_lm3.csv"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+wide_lm2 <- read.csv(in_file, check.names = FALSE)
+
+pca_input <- wide_lm2 |>
+  select(-species) |>                                   # PCA needs numbers only
+  select(where(~ !any(is.na(.x))))                 # drop measurements with any NA
+
+pca_res <- prcomp(pca_input, scale. = TRUE)
+summary(pca_res)
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pc, "pca_model3.rds") #saves r object
+
+```
+
+## Plotting out PCA's
+
+```{r}
+scores <- as.data.frame(pca_res$x[, 1:2])
+scores$species <- wide_lm2$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores3.csv"), row.names = TRUE)
+```
+
+next I want to add a new variable that will also specify the diet of the fish
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+adding variance precentage and plotting
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pca_res$sdev^2 / sum(pca_res$sdev^2), 1)
+
+# 4. Plot
+altered_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       title = "PCA of growth rates in Southern California Kelp Fish",
+       subtitle = "Each point represents one species, divided based on their main diet with PCA's",      
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCA3.png"), plot = altered_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+Ok this is actually much more informative because most of my variables still exist which means tomorrow I will use this data set to just look at some of the craniofacial, body, and vertabrae measurements. 
+
+if we really think about it I understood most of the general commands, I was not sure how to use the different pc tools (still dont) or what they regurgitate but that is what the computer is there to tell me. Then I learned how to make a table and superimpose it onto my data set which was pretty cool. Then I just used ggplot which I know based on that which I really should have tried to do on my own because now that I can see it I think I could have figured it out but here we are with the main knowledge gap just being knowing how to use the different PCA packages.
+
+# OK and now finally, taking just these fish species, I want to look at the PC plot for a limited number of measurements
+
+## Craniofacial features
+
+Funfact I figured out how to alter this one using select all on my own, it is the small wins
+```{r}
+out_dir <- "./results/tables/PCA_summary_craniofacial"
+in_file <- "./results/tables/wide_lm3.csv"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+wide_lm2 <- read.csv(in_file, check.names = FALSE)
+
+pca_input <- wide_lm2 |>
+  select(-species) |>                                   # PCA needs numbers only
+  select(Head_Height_mm, Head_Length_mm, Head_Width_mm, PCSA_area, Upper_jaw_protrusion_distance, Vertical_gape)
+
+pca_res <- prcomp(pca_input, scale. = TRUE)
+summary(pca_res)
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pc, "pca_model_craniofacial.rds") #saves r object
+
+```
+
+```{r}
+scores <- as.data.frame(pca_res$x[, 1:2])
+scores$species <- wide_lm2$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores_craniofacial.csv"), row.names = TRUE)
+```
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pca_res$sdev^2 / sum(pca_res$sdev^2), 1)
+
+# 4. Plot
+altered_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       title = "Craniofacial PCA of growth rates in Southern California Kelp Fish",
+       subtitle = "Each point represents one species, divided based on their main diet with PCA's",      
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCA_craniofacial.png"), plot = altered_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+## Skeletal features
+
+Funfact I figured out how to alter this one using select all on my own, it is the small wins
+```{r}
+out_dir <- "./results/tables/PCA_summary_skeletal"
+in_file <- "./results/tables/wide_lm3.csv"
+dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
+
+wide_lm2 <- read.csv(in_file, check.names = FALSE)
+
+pca_input <- wide_lm2 |>
+  select(-species) |>                                   # PCA needs numbers only
+  select(C_H, C_L, C_W, PC_H, PC_L, PC_W)
+
+pca_res <- prcomp(pca_input, scale. = TRUE)
+summary(pca_res)
+
+scores <- as.data.frame(pca_res$x)
+write.csv(scores, file.path(out_dir, "pca_scores.csv"), row.names = TRUE)
+
+variance_summary <- as.data.frame(summary(pca_res)$importance)
+write.csv(variance_summary, file.path(out_dir, "pca_variance.csv"), row.names = TRUE)
+
+loadings <- as.data.frame(pca_res$rotation)
+write.csv(loadings, file.path(out_dir, "pca_loadings.csv"), row.names = TRUE)
+
+saveRDS(pc, "pca_model_skeletal.rds") #saves r object
+
+```
+
+```{r}
+scores <- as.data.frame(pca_res$x[, 1:2])
+scores$species <- wide_lm2$species
+write.csv(scores, file.path(out_dir, "labeled_pcs_scores_skeletal.csv"), row.names = TRUE)
+```
+
+```{r}
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+)
+
+  scores <- scores |> left_join(diet_table, by = "species")
+
+```
+
+```{r}
+library(ggrepel)
+
+out_dir <- "./results/figures/interspecies/PCA/"
+pct <- round(100 * pca_res$sdev^2 / sum(pca_res$sdev^2), 1)
+
+# 4. Plot
+altered_PCAs <-
+ggplot(scores, aes(PC1, PC2, color = diet, label = species)) +
+  geom_point(size = 3) +
+  geom_text_repel(size = 3, show.legend = FALSE) +
+  labs(x = paste0("PC1 (", pct[1], "%)"),
+       y = paste0("PC2 (", pct[2], "%)"),
+       title = "Vertabrae PCA of growth rates in Southern California Kelp Fish",
+       subtitle = "Each point represents one species, divided based on their main diet with PCA's",      
+       color = "Diet") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCA_skeletal.png"), plot = altered_PCAs, width = 8, height = 6, dpi = 300)
+```
+
+# Making dot plots to visualize weighted mean and PCSA area 
+
+Widening the slopes
+```{r}
+out_dir <- "./results/tables"
+
+wide_lm <- normalized_PCA_data |>
+  filter(is.finite(slope)) |>
+  select(species, measurement, slope) |>
+  group_by(species, measurement) |>
+  pivot_wider(names_from = measurement, values_from = slope)
+write.csv(wide_lm, file.path(out_dir, "wide_slopes.csv"), row.names = FALSE)
+```
+
+```{r}
+
+diet_table <- tribble(
+  ~species,          ~diet,
+  "A_holderi",       "carnivorous",
+  "B_frenatus",      "carnivorous",
+  "C_punctipinnis",  "omniverous",
+  "E_jacksoni",  "carnivorous",
+  "G_elegans",  "carnivorous",
+  "G_nigricans",  "omniverous",
+  "H_argenteum",  "carnivorous",
+  "H_rostratus",  "carnivorous",
+  "M_californiensis",  "omniverous",
+  "O_californica",  "omniverous",
+  "P_clathratus",  "carnivorous",
+  "P_integripinnis",  "carnivorous",
+  "S_californiensis",  "carnivorous",
+)
+
+  normalized_PCA_data <- normalized_PCA_data |> left_join(diet_table, by = "species")
+```
+
+I am keeping normalized_PCA_data because it still has the orginal slopes and now also just has the diet
+
+## PCSA box plot
+
+```{r}
+out_dir <- "./results/figures/interspecies/PCSA/"
+
+keep <- c("PCSA_area", "PCSA_width", "PCSA_height") 
+
+plot_data <- normalized_PCA_data |>
+  filter(measurement %in% keep)
+
+PCSA_box <-
+  ggplot(plot_data, aes(x = measurement, y = slope, color = diet, label = species)) +
+  geom_point(aes(color = diet), size = 3,
+             position = position_jitter(width = 0.15, seed = 1)) +
+  geom_text_repel(aes(label = species, color = diet), size = 3.5,
+                  position = position_jitter(width = 0.15, seed = 1),
+                  show.legend = FALSE) +
+  labs(x = "Vertebral calculations",
+       y = "Slope",
+       color = "Diet",
+       title = "Vertebrae box plot") +
+  theme_minimal()
+ggsave(file.path(out_dir, "PCSA_dot_plot.png"), plot = PCSA_box, width = 8, height = 6, dpi = 300)
+```
+
+Got some help on filtering only certain measurements in and then how to write out the plot visually
+
+## WUIC box plot
+
+```{r}
+out_dir <- "./results/figures/interspecies/WUIC/"
+
+keep <- c("I_CC", "I_CPC", "WUIC") 
+
+plot_data <- normalized_PCA_data |>
+  filter(measurement %in% keep)
+
+WUIC_box <-
+  ggplot(plot_data, aes(x = measurement, y = slope, color = diet, label = species)) +
+  geom_point(aes(color = diet), size = 3,
+             position = position_jitter(width = 0.15, seed = 1)) +
+  geom_text_repel(aes(label = species, color = diet), size = 3.5,
+                  position = position_jitter(width = 0.15, seed = 1),
+                  show.legend = FALSE) +
+  labs(x = "Vertebral calculations",
+       y = "Slope",
+       color = "Diet",
+       title = "Vertebrae box plot") +
+  theme_minimal()
+ggsave(file.path(out_dir, "WUIC_dot_plot.png"), plot = WUIC_box, width = 8, height = 6, dpi = 300)
+```
