@@ -122,10 +122,10 @@ for (f in species_long) {
 }
 ```
 
-## Vertabrae measurements
+## Vertebrae measurements
 
 ```{r}
-out_dir <- "./results/figures/intraspecies/vertabrae"
+out_dir <- "./results/figures/intraspecies/vertebrae"
 in_dir <- "./data/processed/log_transformed"
 
 keep <- c("C_H", "C_W", "C_L", "PC_H", "PC_W", "PC_L", "WUIC")   # the measurements you want
@@ -145,7 +145,7 @@ for (f in species_long) {
     labs(x = "Standard Length", y = "log_corrected_value")
 
   sp <- tools::file_path_sans_ext(basename(f))
-  ggsave(file.path(out_dir, paste0("vertabrae._", sp, ".png")),
+  ggsave(file.path(out_dir, paste0("vertebrae._", sp, ".png")),
          plot = facial_plot, width = 8, height = 6, dpi = 300)
 }
 ```
