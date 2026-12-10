@@ -9,6 +9,7 @@ format:
     toc-depth: 3
     number-sections: true
     code-fold: true
+    embed-resources: true
 execute:
   echo: true
   eval: true
@@ -31,6 +32,7 @@ This data was log-transformed for all analysis. For principal component analysis
 The moment of intertia was calculated for both caudual and pre-caudal vertebrae. This was calculated as  *Ic* where - p = density (for the scope of this project I will be assuming it is 1 for all individuals) - a = horizontal radii - b = vertical radii - l = length of rod
 
 $$ I_c = \frac{1}{12} {p\pi abl}^3 $$
+
 ## Calculating weigted mean
 
 This value will then be used to get the weigted mean for all vertabrae - $N_pc$ = number of precaudal verabrae - $I_cpc$ = mean moment of intertia for precaudal vertabrae - $N_c$ = number of caudal verabrae - $I_cc$ = mean moment of intertia for caudal vertabrae - $N_t$ = total vertabrae count
@@ -41,10 +43,12 @@ $$ w\mu I_c = \frac{(N_pc)(I_cpc)+(N_c)(I_cc)}{N_t} $$
 
 # Results
 
+Note: this qmd assums that the git repo has already been cloned, if it has not then change eval to true.
+
 The log-transformed values of each measurement were plotted out both all together, as well as divided up by morphological measurement types (on git repo). It is important to note that when looking at these figures, measurements such as epaxial muslce PCSA area as well as the vertebrae calculations do not scale linearly. These figures served as a visual aid, with data on the slope used to generate principal components @tbl-lm.
 
 ```{bash}
-#| title: Obtaining all data, analysis, figures, and all that fun buisness
+#| eval: false
 cd ~
 git clone https://github.com/arkfishing7/socal_kelp_fish.git
 cd socal_kelp_fish
@@ -58,14 +62,14 @@ cd socal_kelp_fish
 library(readr)
 library(knitr)
 
-lm_table <- read_csv("results/tables/lm_table.csv")
+lm_table <- read_csv("../results/tables/wide_slopes.csv")
 kable(lm_table, digits = 3)
 ```
 
 R's built in PCA analysis was used to generate principal components. Due to limitations in some species' datasets, the following species were omitted from the PCA analysis; *S. californiensis,E. jacksoni, M. californiensis, O. californica*. The remaining species were then labeled by their main dietary group on fishbase as either an omnivor or carnivor. 
 
 ## PCA of all measurements 
-![PCA of interspecies morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](results/figures/interspecies/PCA/PCA3.png){width=80%}
+![PCA of interspecies morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](../results/figures/interspecies/PCA/PCA3.png){width=80%}
 
 ```{r}
 #| echo: false
@@ -74,11 +78,11 @@ R's built in PCA analysis was used to generate principal components. Due to limi
 library(readr)
 library(knitr)
 
-lm_table <- read_csv("results/tables/PCA_summary3/pca_loadings.csv.csv")
+lm_table <- read_csv("../results/tables/PCA_summary3/pca_loadings.csv")
 kable(lm_table, digits = 3)
 ```
 
-@tbl-pca-scores shows the scores of each measurement, showing which measurements scaled together and accounted for the greatest variability.
+@tbl-pca-loadings shows the scores of each measurement, showing which measurements scaled together and accounted for the greatest variability.
 
 ## Specific morphological analysis
 
@@ -86,19 +90,19 @@ kable(lm_table, digits = 3)
 
 Prinicpal component analysis was conducted to look more specifically at how craniofacial growth scaled across species.
 
-![PCA of interspecies craniofacial morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](results/figures/interspecies/PCA/PCA_craniofacial.png){width=80%}
+![PCA of interspecies craniofacial morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](../results/figures/interspecies/PCA/PCA_craniofacial.png){width=80%}
 
 A dot plot of the non-normalized slopes of the log growth of the epaxial muscle was generated to see if there was any relationship between area and diet.
 
-![Dot plot of the slopes of the log growth measurements of the epaxial muscle. It is expected that the area would have greater slope values than the two single-dimension values.](results/figures/interspecies/PCSA/Epaxial_dot_plot.png){width=80%}
+![Dot plot of the slopes of the log growth measurements of the epaxial muscle. It is expected that the area would have greater slope values than the two single-dimension values.](../results/figures/interspecies/PCSA/Epaxial_dot_plot.png){width=80%}
 
 ### Vertebrae measurements
 
-![PCA of interspecies vertebrae morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](results/figures/interspecies/PCA/PCA_skeletal.png){width=80%}
+![PCA of interspecies vertebrae morphology. Each point represents one fish species, colored based on their main diet. PC's were generated based on the lm slope of the log values of each measurement.](../results/figures/interspecies/PCA/PCA_skeletal.png){width=80%}
 
 A dot plot of the moment of intertial and weighted means growth slope was generated to see if there was any relationship between diet and vertebrae.
 
-![Dot plot of the slopes of the log growth measurements of the moments of inertia and weighted mean.](results/figures/interspecies/WUIC/WUIC_dot_plot.png){width=80%}
+![Dot plot of the slopes of the log growth measurements of the moments of inertia and weighted mean.](../results/figures/interspecies/WUIC/WUIC_dot_plot.png){width=80%}
 
 # Discussion
 
