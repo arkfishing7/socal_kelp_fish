@@ -277,12 +277,12 @@ PCSA_box <-
   geom_text_repel(aes(label = species, color = diet), size = 3.5,
                   position = position_jitter(width = 0.15, seed = 1),
                   show.legend = FALSE) +
-  labs(x = "Vertebral calculations",
+  labs(x = "Epaxial calculations",
        y = "Slope",
        color = "Diet",
-       title = "Vertebrae box plot") +
+       title = "Epaxial area box plot") +
   theme_minimal()
-ggsave(file.path(out_dir, "PCSA_dot_plot.png"), plot = PCSA_box, width = 8, height = 6, dpi = 300)
+ggsave(file.path(out_dir, "Epaxial_dot_plot.png"), plot = PCSA_box, width = 8, height = 6, dpi = 300)
 
 
 ## WUIC box plot
